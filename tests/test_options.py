@@ -1199,6 +1199,66 @@ def test_missing_envvar_sequence(runner, envvar, expected):
     assert f"Error: Missing option {expected}." in result.output
 
 
+@pytest.mark.parametrize(
+    ("args", "allow_from_autoenv", "expected"),
+    [
+        ([], True, "Error: Missing option '--port' (env var: 'MYAPP_PORT')."),
+        (
+            ["--port", "abc"],
+            True,
+            (
+                "Error: Invalid value for '--port' (env var: 'MYAPP_PORT'):"
+                " 'abc' is not a valid integer."
+            ),
+        ),
+        ([], False, "Error: Missing option '--port'."),
+    ],
+)
+def test_error_hint_show_envvar_auto_prefix(runner, args, allow_from_autoenv, expected):
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option(
+        "--port",
+        type=int,
+        required=True,
+        show_envvar=True,
+        allow_from_autoenv=allow_from_autoenv,
+    )
+    def cli(port):
+        pass
+
+    result = runner.invoke(cli, args)
+    assert result.exit_code == 2
+    assert expected in result.output
+
+
+def test_error_hint_show_envvar_auto_prefix_group(runner):
+    @click.group()
+    def cli():
+        pass
+
+    @cli.command()
+    @click.option("--port", type=int, required=True, show_envvar=True)
+    def serve(port):
+        pass
+
+    result = runner.invoke(cli, ["serve"], auto_envvar_prefix="MYAPP")
+    assert result.exit_code == 2
+    assert (
+        "Error: Missing option '--port' (env var: 'MYAPP_SERVE_PORT')." in result.output
+    )
+
+
+def test_error_hint_show_envvar_explicit_overrides_auto_prefix(runner):
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option("--port", envvar="CUSTOM_PORT", required=True, show_envvar=True)
+    def cli(port):
+        pass
+
+    result = runner.invoke(cli)
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port' (env var: 'CUSTOM_PORT')." in result.output
+
+
 def test_case_insensitive_choice(runner):
     @click.command()
     @click.option("--foo", type=click.Choice(["Orange", "Apple"], case_sensitive=False))
